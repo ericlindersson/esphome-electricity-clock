@@ -16,13 +16,14 @@ Home Assistant does the price maths. The ESP only gets a 16-character string suc
 
 | Ring | D1 mini |
 |------|---------|
-| DIN  | RX (GPIO3) |
+| DIN  | D4 (GPIO2) |
 | 5V   | 5V |
 | GND  | G  |
 
-GPIO3 uses the ESP8266's DMA output, which is the most stable choice. Serial logging is disabled for that reason,
-but logs still work over Wi-Fi. If the ring flickers, shorten the data wire or add a level shifter
-(74AHCT125) or a diode in series on the ring's 5 V supply.
+D4 is driven by the ESP8266's hardware UART1, so the timing is stable and USB serial logging still works.
+D4 is also the D1 mini's onboard blue LED, so that LED may flicker along with the data; that's harmless.
+If the ring flickers, shorten the data wire or add a level shifter (74AHCT125) or a diode in series
+on the ring's 5 V supply.
 
 ## Setup
 

@@ -20,9 +20,7 @@ esphome:
 esp8266:
   board: d1_mini
 
-# GPIO3 (RX) is used for the LED data line (DMA), so serial logging must be off.
 logger:
-  baud_rate: 0
 
 api:
   encryption:
@@ -55,8 +53,8 @@ light:
     name: "Ring"
     type: GRB
     variant: WS2812
-    method: esp8266_dma
-    pin: GPIO3            # D1 mini pin labelled "RX"
+    method: esp8266_uart1 # hardware UART1, the stable method for GPIO2
+    pin: GPIO2            # D1 mini pin labelled "D4"
     num_leds: 16
     default_transition_length: 0s
     restore_mode: RESTORE_DEFAULT_ON
