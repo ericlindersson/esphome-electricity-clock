@@ -1,0 +1,54 @@
+# Home Assistant package for the ESPHome price ring.
+# Requires the HACS "nordpool" integration. Change `src` below if your sensor has another name.
+#
+# Produces sensor.price_ring_levels: a 16-character string, one character per hour,
+# starting with the current hour. '0' = cheapest hour in the window, '9' = most expensive,
+# '-' = no price known yet (tomorrow's prices are published around 13:00).
+# Nord Pool's 15-minute prices are averaged per hour.
+
+template:
+  - sensor:
+      - name: "Price ring levels"
+        unique_id: price_ring_levels
+        icon: mdi:clock-time-four-outline
+        state: >
+          {% set src = 'sensor.nordpool_kwh_se3_sek_3_10_025' %}
+          {# Minimum spread in öre/kWh, so a flat day doesn't look dramatically red/green #}
+          {% set min_spread = 30 %}
+          {% set raw = (state_attr(src, 'raw_today') or []) + (state_attr(src, 'raw_tomorrow') or []) %}
+          {% set h0 = now().replace(minute=0, second=0, microsecond=0) %}
+          {% set ns = namespace(avgs=[]) %}
+          {% for i in range(16) %}
+            {% set st = h0 + timedelta(hours=i) %}
+            {% set en = st + timedelta(hours=1) %}
+            {% set vals = raw | selectattr('start', '>=', st) | selectattr('start', '<', en)
+                              | map(attribute='value') | reject('none') | list %}
+            {% set ns.avgs = ns.avgs + [ (vals | sum / vals | length) if vals | length > 0 else none ] %}
+          {% endfor %}
+          {% set known = ns.avgs | reject('none') | list %}
+          {% if known | length == 0 %}
+            unavailable
+          {% else %}
+            {% set lo = known | min %}
+            {% set span = [ known | max - lo, min_spread ] | max %}
+            {% set out = namespace(s='') %}
+            {% for p in ns.avgs %}
+              {% set out.s = out.s ~ ('-' if p is none
+                   else ([ ((p - lo) / span * 9) | round(0) | int, 9 ] | min | string)) %}
+            {% endfor %}
+            {{ out.s }}
+          {% endif %}
+        attributes:
+          hourly_prices: >
+            {% set src = 'sensor.nordpool_kwh_se3_sek_3_10_025' %}
+            {% set raw = (state_attr(src, 'raw_today') or []) + (state_attr(src, 'raw_tomorrow') or []) %}
+            {% set h0 = now().replace(minute=0, second=0, microsecond=0) %}
+            {% set ns = namespace(avgs=[]) %}
+            {% for i in range(16) %}
+              {% set st = h0 + timedelta(hours=i) %}
+              {% set en = st + timedelta(hours=1) %}
+              {% set vals = raw | selectattr('start', '>=', st) | selectattr('start', '<', en)
+                                | map(attribute='value') | reject('none') | list %}
+              {% set ns.avgs = ns.avgs + [ (vals | sum / vals | length) | round(1) if vals | length > 0 else none ] %}
+            {% endfor %}
+            {{ ns.avgs }}

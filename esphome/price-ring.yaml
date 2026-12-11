@@ -1,0 +1,103 @@
+substitutions:
+  name: price-ring
+  friendly_name: Price Ring
+  # Which physical LED should be "now" (0-15). Rotate until "now" sits at 12 o'clock.
+  led_offset: "0"
+  # true = future hours go clockwise, false = counter-clockwise
+  clockwise: "true"
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  on_boot:
+    priority: -100
+    then:
+      - light.turn_on:
+          id: ring
+          brightness: 25%
+          effect: "Price clock"
+
+esp8266:
+  board: d1_mini
+
+# GPIO3 (RX) is used for the LED data line (DMA), so serial logging must be off.
+logger:
+  baud_rate: 0
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "${friendly_name} Fallback"
+    password: !secret fallback_password
+
+captive_portal:
+
+# 16 characters from Home Assistant, one per LED / hour:
+# '0' (cheapest) .. '9' (most expensive), '-' = no price known yet.
+text_sensor:
+  - platform: homeassistant
+    id: price_levels
+    entity_id: sensor.price_ring_levels
+    internal: true
+
+light:
+  - platform: neopixelbus
+    id: ring
+    name: "Ring"
+    type: GRB
+    variant: WS2812
+    method: esp8266_dma
+    pin: GPIO3            # D1 mini pin labelled "RX"
+    num_leds: 16
+    default_transition_length: 0s
+    restore_mode: RESTORE_DEFAULT_ON
+    effects:
+      - addressable_lambda:
+          name: "Price clock"
+          update_interval: 500ms
+          lambda: |-
+            const int N = it.size();
+            const int OFFSET = ${led_offset};
+            const bool CW = ${clockwise};
+            static bool blink = false;
+            static int spin = 0;
+            blink = !blink;
+
+            std::string s = id(price_levels).state;
+            bool valid = s.size() >= (size_t) N;
+            if (!valid) spin = (spin + 1) % N;
+
+            for (int i = 0; i < N; i++) {
+              int phys = CW ? (OFFSET + i) % N : (OFFSET - i + N) % N;
+
+              // No data yet: dim blue spinner
+              if (!valid) {
+                it[phys] = (i == spin) ? Color(0, 0, 120) : Color::BLACK;
+                continue;
+              }
+
+              char ch = s[i];
+              if (ch < '0' || ch > '9') {   // unknown hour (e.g. tomorrow not published)
+                it[phys] = Color::BLACK;
+                continue;
+              }
+
+              // 0 = green, 4-5 = yellow, 9 = red
+              int lvl = ch - '0';
+              uint8_t r = lvl <= 4 ? lvl * 63 : 255;
+              uint8_t g = lvl <= 4 ? 255 : 255 - (lvl - 4) * 51;
+              Color c(r, g, 0);
+
+              // Pulse the "now" LED
+              if (i == 0 && blink) c = c * 60;
+              it[phys] = c;
+            }
